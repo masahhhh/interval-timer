@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="インターバル">
+<meta name="theme-color" content="#0b0d12">
+<meta name="format-detection" content="telephone=no">
+<title>インターバルタイマー</title>
+<style>
+  :root{
+    --bg:#0b0d12; --panel:#161a23; --line:#262c38; --text:#eef1f6; --sub:#8a93a6;
+    --work:#ff8a3d; --rest:#3db5ff; --done:#5ad18a; --danger:#ff5a5a;
+    --accent:var(--work);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Helvetica Neue",sans-serif;
+    -webkit-user-select:none;user-select:none;overscroll-behavior:none}
+  body{display:flex;flex-direction:column;min-height:100dvh;
+    padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 14px)
+            calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 14px)}
+  button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+
+  /* モード切替 */
+  .modes{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+  .modes::-webkit-scrollbar{display:none}
+  .mode{flex:0 0 auto;padding:12px 18px;border-radius:999px;background:var(--panel);
+    border:1px solid var(--line);font-size:17px;font-weight:600;color:var(--sub)}
+  .mode.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+  .mode.edit{color:var(--sub);font-weight:500}
+
+  /* メイン表示 */
+  .main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}
+  .phase{font-size:30px;font-weight:700;color:var(--accent);letter-spacing:.08em}
+  .sets{margin-top:6px;font-size:22px;color:var(--sub);font-variant-numeric:tabular-nums}
+  .sets b{color:var(--text);font-size:28px}
+  .time{font-size:min(44vw,34vh);line-height:1;font-weight:700;margin:8px 0 4px;
+    font-variant-numeric:tabular-nums;letter-spacing:-.03em;color:var(--text)}
+  .bar{width:100%;max-width:520px;height:8px;border-radius:4px;background:var(--panel);overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--accent)}
+  .info{margin-top:12px;font-size:15px;color:var(--sub)}
+
+  /* 操作ボタン */
+  .ctrl{display:flex;gap:12px;margin-top:16px}
+  .ctrl button{flex:1;height:76px;border-radius:20px;font-size:24px;font-weight:700}
+  #btnMain{flex:2;background:var(--accent);color:#10131a}
+  #btnReset{background:var(--panel);border:1px solid var(--line)}
+
+  /* 音設定 */
+  .sound{display:flex;align-items:center;gap:14px;margin-top:14px}
+  #btnMute{width:78px;height:44px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:15px}
+  #btnTest{width:96px;height:44px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:15px}
+  /* 消音スイッチ対策用の無音動画（見えない位置に置く） */
+  #silent{position:fixed;left:-4px;bottom:-4px;width:2px;height:2px;opacity:.01;pointer-events:none}
+  .stat{margin-top:8px;font-size:13px;color:var(--sub);text-align:center;min-height:18px}
+  #btnMute.muted{color:var(--danger);border-color:var(--danger)}
+  input[type=range]{flex:1;accent-color:var(--text);height:32px}
+
+  /* 編集画面 */
+  .sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;z-index:10}
+  .sheet.show{display:flex}
+  .box{width:100%;max-height:88dvh;overflow-y:auto;background:var(--panel);border-radius:20px 20px 0 0;
+    padding:18px 16px calc(env(safe-area-inset-bottom) + 18px)}
+  .box h2{margin:0 0 12px;font-size:20px}
+  .row{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .row .nm{flex:1;min-width:0}
+  .row .nm div:first-child{font-size:18px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .nm div:last-child{font-size:14px;color:var(--sub);margin-top:2px}
+  .sbtn{padding:10px 14px;border-radius:10px;background:#222837;font-size:15px}
+  .sbtn.del{color:var(--danger)}
+  .wide{width:100%;margin-top:14px;height:52px;border-radius:14px;background:#222837;font-size:17px;font-weight:600}
+  .wide.pri{background:var(--text);color:var(--bg)}
+  label{display:block;margin:12px 0 6px;font-size:14px;color:var(--sub)}
+  .box input{width:100%;height:50px;border-radius:12px;border:1px solid var(--line);background:var(--bg);
+    color:var(--text);font-size:20px;padding:0 14px;-webkit-user-select:text;user-select:text}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .btns2{display:flex;gap:10px}
+  .btns2 .wide{flex:1}
+  .err{color:var(--danger);font-size:14px;min-height:20px;margin-top:8px}
+</style>
+</head>
+<body>
+
+<nav class="modes" id="modes"></nav>
+
+<main class="main">
+  <div class="phase" id="phase">準備</div>
+  <div class="sets" id="sets"><b>1</b> / 10セット</div>
+  <div class="time" id="time">30</div>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="info" id="info"></div>
+</main>
+
+<div class="ctrl">
+  <button id="btnMain">開始</button>
+  <button id="btnReset">リセット</button>
+</div>
+
+<div class="sound">
+  <button id="btnMute">音 ON</button>
+  <button id="btnTest">音テスト</button>
+  <input type="range" id="vol" min="0" max="100" step="1" aria-label="音量">
+</div>
+<div class="stat" id="audioStat"></div>
+
+<!-- モード一覧 -->
+<div class="sheet" id="listSheet">
+  <div class="box">
+    <h2>モードの編集</h2>
+    <div id="list"></div>
+    <button class="wide" id="btnAdd">＋ モードを追加</button>
+    <button class="wide pri" id="btnListClose">閉じる</button>
+  </div>
+</div>
+
+<!-- モード編集フォーム -->
+<div class="sheet" id="formSheet">
+  <div class="box">
+    <h2 id="formTitle">モードを編集</h2>
+    <label for="fName">名前</label>
+    <input id="fName" type="text" maxlength="12">
+    <div class="grid3">
+      <div><label for="fWork">作業（秒）</label><input id="fWork" type="number" inputmode="numeric" min="1"></div>
+      <div><label for="fRest">切替（秒）</label><input id="fRest" type="number" inputmode="numeric" min="0"></div>
+      <div><label for="fReps">回数</label><input id="fReps" type="number" inputmode="numeric" min="1"></div>
+    </div>
+    <div class="err" id="fErr"></div>
+    <div class="btns2">
+      <button class="wide" id="btnFormCancel">キャンセル</button>
+      <button class="wide pri" id="btnFormSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<video id="silent" playsinline webkit-playsinline loop preload="auto" aria-hidden="true"
+  src="data:video/mp4;base64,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"></video>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- 保存データ ---------- */
+const KEY = 'intervalTimer.v1';
+const DEFAULT_MODES = [
+  { id: 'stretch', name: 'ストレッチ', work: 30, rest: 5,  reps: 10 },
+  { id: 'abs',     name: '腹筋',       work: 45, rest: 15, reps: 8  },
+];
+let store = load();
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && Array.isArray(s.modes) && s.modes.length) return s;
+  } catch (e) {}
+  return { modes: DEFAULT_MODES.map(m => ({ ...m })), current: DEFAULT_MODES[0].id, volume: 70, muted: false };
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
+}
+const curMode = () => store.modes.find(m => m.id === store.current) || store.modes[0];
+
+/* ---------- 音（Web Audio で生成） ---------- */
+let ctx = null, master = null;
+
+// iOS：消音スイッチがオンでも鳴らすため、無音の動画を裏で流して音声セッションを「再生」に切り替える
+let vUnlocked = false;
+function unlockAudioSession() {
+  const v = $('silent');
+  if (!v) return;
+  if (!v.paused) { vUnlocked = true; return; }
+  const p = v.play();
+  if (p && p.then) p.then(() => { vUnlocked = true; }).catch(() => { vUnlocked = false; });
+}
+
+function initAudio() {
+  unlockAudioSession();
+  // iOS：本体の消音スイッチがオンでも鳴るように（Safari 16.4+ の Audio Session API）
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { updateAudioStat(); return; }
+    ctx = new AC();
+    ctx.onstatechange = updateAudioStat;
+    master = ctx.createGain();
+    master.connect(ctx.destination);
+    applyVolume();
+    // iOS のロック解除用に無音を一度鳴らす
+    const b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource();
+    s.buffer = b; s.connect(master); s.start(0);
+  }
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  updateAudioStat();
+}
+// 音の状態を画面に出す（実機で止まっているかどうか分かるように）
+function updateAudioStat() {
+  const el = $('audioStat');
+  if (!el) return;
+  el.textContent = !ctx ? '音：まだ準備していません（開始か音テストをタップ）'
+    : ctx.state === 'running' ? '音：再生できます' + (store.muted ? '（消音中）' : '')
+    : '音：止まっています（画面をタップすると復帰します）';
+}
+// resume が終わってから鳴らす（最初のポーンが消えないように）
+function playWhenReady(fn) {
+  if (!ctx) return;
+  if (ctx.state === 'running') { fn(); return; }
+  ctx.resume().then(fn).catch(() => {});
+}
+function applyVolume() {
+  if (!master) return;
+  const v = store.muted ? 0 : Math.pow(store.volume / 100, 2); // 聴感に合わせて二乗
+  master.gain.setValueAtTime(v, ctx.currentTime);
+}
+// 単音を鳴らす（周波数・長さ・波形・音量・開始遅延）
+let bypassMute = false; // 音テストでは消音中でも鳴らす
+function tone(freq, dur, type = 'sine', vol = 0.5, delay = 0) {
+  if (!ctx || (store.muted && !bypassMute) || ctx.state !== 'running') return;
+  const t = ctx.currentTime + delay;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+const sndTick  = () => tone(1800, 0.03, 'square', 0.12);           // チクタク
+const sndBeep  = () => tone(1000, 0.14, 'square', 0.28);           // ピッ
+const sndPong  = () => { tone(784, 0.9, 'sine', 0.7); tone(1568, 0.6, 'sine', 0.2); }; // ポーン
+const sndDone  = () => { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.5, 'sine', 0.6, i * 0.16)); };
+
+/* ---------- タイマー状態 ---------- */
+// phase: 'ready' | 'work' | 'rest' | 'done'
+const T = { phase: 'ready', set: 1, running: false, endAt: 0, remainMs: 0, lastSec: null, timer: null };
+
+function phaseLen(p, m = curMode()) { return (p === 'work' ? m.work : m.rest) * 1000; }
+
+function resetTimer() {
+  stopLoop();
+  const m = curMode();
+  T.phase = 'ready'; T.set = 1; T.running = false;
+  T.remainMs = m.work * 1000; T.lastSec = null;
+  releaseWake();
+  render();
+}
+
+function start() {
+  initAudio();
+  if (T.phase === 'done') resetTimer();
+  if (T.phase === 'ready') { T.phase = 'work'; T.remainMs = phaseLen('work'); playWhenReady(sndPong); }
+  T.endAt = Date.now() + T.remainMs;
+  T.running = true;
+  T.lastSec = Math.ceil(T.remainMs / 1000);
+  requestWake();
+  startLoop();
+  render();
+}
+
+function pause() {
+  T.remainMs = Math.max(0, T.endAt - Date.now());
+  T.running = false;
+  stopLoop();
+  releaseWake();
+  render();
+}
+
+function startLoop() { stopLoop(); T.timer = setInterval(step, 100); }
+function stopLoop()  { if (T.timer) { clearInterval(T.timer); T.timer = null; } }
+
+// 次のフェーズへ進める。終了なら false
+function advance() {
+  const m = curMode();
+  if (T.phase === 'work') {
+    if (T.set >= m.reps) { T.phase = 'done'; return false; } // 最終セットの後は切替なしで終了
+    if (m.rest > 0) { T.phase = 'rest'; return true; }
+    T.set++; return true;                                   // 切替0秒なら次の作業へ
+  }
+  if (T.phase === 'rest') { T.phase = 'work'; T.set++; return true; }
+  return false;
+}
+
+// Date.now() 基準で毎回残り時間を計算（画面復帰時も自動で追いつく）
+function step() {
+  if (!T.running) return;
+  const now = Date.now();
+  let changed = false;
+  while (now >= T.endAt) {
+    if (!advance()) { finish(); return; }
+    T.endAt += phaseLen(T.phase);
+    changed = true;
+  }
+  T.remainMs = T.endAt - now;
+  const sec = Math.ceil(T.remainMs / 1000);
+  if (changed) {
+    sndPong();
+  } else if (sec !== T.lastSec) {
+    // フェーズ終了の3秒前からピッ、それ以外はチクタク
+    if (sec <= 3 && sec >= 1) sndBeep(); else sndTick();
+  }
+  T.lastSec = sec;
+  render();
+}
+
+function finish() {
+  T.running = false; T.phase = 'done'; T.remainMs = 0;
+  stopLoop(); releaseWake(); sndDone(); render();
+}
+
+/* ---------- Wake Lock（非対応でも動作継続） ---------- */
+let wakeLock = null;
+async function requestWake() {
+  try {
+    if ('wakeLock' in navigator && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch (e) { wakeLock = null; }
+}
+function releaseWake() {
+  try { if (wakeLock) wakeLock.release(); } catch (e) {}
+  wakeLock = null;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && T.running) {
+    if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+    unlockAudioSession();
+    requestWake();
+    step();
+  }
+});
+
+/* ---------- 描画 ---------- */
+const $ = id => document.getElementById(id);
+
+function render() {
+  const m = curMode();
+  const label = { ready: '準備', work: '作業中', rest: '切替中', done: '完了' }[T.phase];
+  const color = { ready: 'var(--work)', work: 'var(--work)', rest: 'var(--rest)', done: 'var(--done)' }[T.phase];
+  document.documentElement.style.setProperty('--accent', color);
+  $('phase').textContent = label;
+  $('sets').innerHTML = `<b>${Math.min(T.set, m.reps)}</b> / ${m.reps}セット`;
+  $('time').textContent = T.phase === 'done' ? '0' : Math.ceil(T.remainMs / 1000);
+  const len = T.phase === 'done' ? 1 : phaseLen(T.phase === 'ready' ? 'work' : T.phase);
+  const prog = T.phase === 'done' ? 1 : (len ? 1 - T.remainMs / len : 0);
+  $('bar').style.width = (Math.max(0, Math.min(1, prog)) * 100).toFixed(1) + '%';
+  $('info').textContent = `作業 ${m.work}秒 ／ 切替 ${m.rest}秒 ／ ${m.reps}回`;
+  $('btnMain').textContent = T.running ? '一時停止'
+    : T.phase === 'done' ? 'もう一度'
+    : T.phase === 'ready' ? '開始' : '再開';
+}
+
+function renderModes() {
+  const nav = $('modes');
+  nav.innerHTML = '';
+  store.modes.forEach(m => {
+    const b = document.createElement('button');
+    b.className = 'mode' + (m.id === store.current ? ' on' : '');
+    b.textContent = m.name;
+    b.onclick = () => selectMode(m.id);
+    nav.appendChild(b);
+  });
+  const e = document.createElement('button');
+  e.className = 'mode edit';
+  e.textContent = '編集';
+  e.onclick = openList;
+  nav.appendChild(e);
+}
+
+function renderSound() {
+  $('btnMute').textContent = store.muted ? '消音中' : '音 ON';
+  $('btnMute').classList.toggle('muted', store.muted);
+  $('vol').value = store.volume;
+}
+
+// モード切替：実行中でも停止してその設定を表示
+function selectMode(id) {
+  store.current = id; save();
+  resetTimer(); renderModes();
+}
+
+/* ---------- モード編集 ---------- */
+let editingId = null;
+
+function openList() { renderList(); $('listSheet').classList.add('show'); }
+function closeList() { $('listSheet').classList.remove('show'); }
+
+function renderList() {
+  const box = $('list');
+  box.innerHTML = '';
+  store.modes.forEach(m => {
+    const r = document.createElement('div');
+    r.className = 'row';
+    const nm = document.createElement('div');
+    nm.className = 'nm';
+    const a = document.createElement('div'); a.textContent = m.name;
+    const b = document.createElement('div'); b.textContent = `作業${m.work}秒 / 切替${m.rest}秒 / ${m.reps}回`;
+    nm.append(a, b);
+    const eb = document.createElement('button'); eb.className = 'sbtn'; eb.textContent = '編集';
+    eb.onclick = () => openForm(m.id);
+    const db = document.createElement('button'); db.className = 'sbtn del'; db.textContent = '削除';
+    db.onclick = () => removeMode(m.id);
+    r.append(nm, eb, db);
+    box.appendChild(r);
+  });
+}
+
+function openForm(id) {
+  editingId = id;
+  const m = id ? store.modes.find(x => x.id === id) : { name: '', work: 30, rest: 10, reps: 8 };
+  $('formTitle').textContent = id ? 'モードを編集' : 'モードを追加';
+  $('fName').value = m.name; $('fWork').value = m.work; $('fRest').value = m.rest; $('fReps').value = m.reps;
+  $('fErr').textContent = '';
+  $('formSheet').classList.add('show');
+}
+function closeForm() { $('formSheet').classList.remove('show'); document.activeElement && document.activeElement.blur(); }
+
+function saveForm() {
+  const name = $('fName').value.trim();
+  const work = parseInt($('fWork').value, 10);
+  const rest = parseInt($('fRest').value, 10);
+  const reps = parseInt($('fReps').value, 10);
+  if (!name) return ($('fErr').textContent = '名前を入力してください');
+  if (!(work >= 1 && work <= 3600)) return ($('fErr').textContent = '作業は1〜3600秒で入力してください');
+  if (!(rest >= 0 && rest <= 3600)) return ($('fErr').textContent = '切替は0〜3600秒で入力してください');
+  if (!(reps >= 1 && reps <= 99))   return ($('fErr').textContent = '回数は1〜99回で入力してください');
+  if (editingId) {
+    Object.assign(store.modes.find(x => x.id === editingId), { name, work, rest, reps });
+  } else {
+    const id = 'm' + Date.now().toString(36);
+    store.modes.push({ id, name, work, rest, reps });
+  }
+  save();
+  // 表示中のモードを編集した場合はリセットして反映
+  if (!editingId || editingId === store.current) resetTimer();
+  closeForm(); renderList(); renderModes(); render();
+}
+
+function removeMode(id) {
+  if (store.modes.length <= 1) { alert('最後のモードは削除できません'); return; }
+  const m = store.modes.find(x => x.id === id);
+  if (!confirm(`「${m.name}」を削除しますか？`)) return;
+  store.modes = store.modes.filter(x => x.id !== id);
+  if (store.current === id) { store.current = store.modes[0].id; resetTimer(); }
+  save(); renderList(); renderModes();
+}
+
+/* ---------- イベント ---------- */
+$('btnMain').onclick = () => (T.running ? pause() : start());
+$('btnReset').onclick = () => resetTimer();
+$('btnMute').onclick = () => { store.muted = !store.muted; save(); initAudio(); applyVolume(); renderSound(); updateAudioStat(); };
+$('btnTest').onclick = () => {
+  initAudio();
+  playWhenReady(() => {
+    bypassMute = true;
+    sndBeep();
+    setTimeout(() => sndPong(), 260);
+    setTimeout(() => { bypassMute = false; }, 2000);
+  });
+};
+$('vol').oninput = e => {
+  store.volume = +e.target.value;
+  if (store.muted && store.volume > 0) store.muted = false;
+  applyVolume(); renderSound();
+};
+$('vol').onchange = () => { save(); initAudio(); applyVolume(); sndBeep(); };
+$('btnAdd').onclick = () => openForm(null);
+$('btnListClose').onclick = closeList;
+$('btnFormCancel').onclick = closeForm;
+$('btnFormSave').onclick = saveForm;
+$('listSheet').onclick = e => { if (e.target.id === 'listSheet') closeList(); };
+$('formSheet').onclick = e => { if (e.target.id === 'formSheet') closeForm(); };
+// 画面のどこかをタップしたら音を起こし直す（iOS で止まったときの保険）
+document.addEventListener('pointerdown', () => {
+  if (!ctx) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  if (vUnlocked) unlockAudioSession();
+}, true);
+
+// ダブルタップでの拡大を防止
+let lastTouch = 0;
+document.addEventListener('touchend', e => {
+  const now = Date.now();
+  if (now - lastTouch < 350 && !e.target.closest('input')) e.preventDefault();
+  lastTouch = now;
+}, { passive: false });
+
+/* ---------- 初期化 ---------- */
+if (!store.modes.some(m => m.id === store.current)) store.current = store.modes[0].id;
+renderModes(); renderSound(); resetTimer(); updateAudioStat();
+})();
+</script>
+</body>
+</html>
